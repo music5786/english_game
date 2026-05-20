@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Wordle 드래그 게임</title>
+
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #111;
+    font-family: Arial;
+    color: white;
+    user-select: none;
+    flex-direction: column;
+  }
+
+  .info {
+    position: fixed;
+    top: 20px;
+    font-size: 18px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 70px);
+    grid-template-rows: repeat(5, 70px);
+    gap: 10px;
+  }
+
+  .cell {
+    width: 70px;
+    height: 70px;
+    background: #2a2a2a;
+    border: 2px solid #444;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 26px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .cell.active {
+    background: #4caf50;
+  }
+
+  /* ✔ 설명 텍스트 */
+  .desc {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 14px;
+    color: #aaa;
+    line-height: 1.6;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="info">
+  ⏱ <span id="time">30</span>초 |
+  🎯 <span id="score">0</span>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<!-- ✔ 추가된 설명 -->
+<div class="desc">
+  5개의 칸을 드래그해 단어를 완성<br/>
+  기준 (Wordle)
+</div>
+
+<script>
+const grid = document.getElementById("grid");
+
+let WORDS = [];
+let score = 0;
+let time = 30;
+let timer;
+
+let isMouseDown = false;
+
+let dragSet = new Set();
+let dragCount = 0;
+
+let answerSet = new Set();
+
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+fetch("https://raw.githubusercontent.com/tabatkins/wordle-list/main/words")
+  .then(r => r.text())
+  .then(t => {
+    WORDS = t.split("\n")
+      .map(w => w.trim().toUpperCase())
+      .filter(w => w.length === 5);
+
+    startGame();
+  });
+
+function rand() {
+  return letters[Math.floor(Math.random() * letters.length)];
+}
+
+function startGame() {
+  score = 0;
+  time = 30;
+  updateUI();
+
+  if (timer) clearInterval(timer);
+
+  timer = setInterval(() => {
+    time--;
+    updateUI();
+
+    if (time <= 0) {
+      clearInterval(timer);
+      endGame();
+    }
+  }, 1000);
+
+  nextRound();
+}
+
+function updateUI() {
+  document.getElementById("time").textContent = time;
+  document.getElementById("score").textContent = score;
+}
+
+function nextRound() {
+  grid.innerHTML = "";
+  answerSet.clear();
+
+  dragSet.clear();
+  dragCount = 0;
+
+  const word = WORDS[Math.floor(Math.random() * WORDS.length)];
+
+  let board = Array.from({ length: 5 }, () =>
+    Array(5).fill("")
+  );
+
+  const sx = 0;
+  const sy = Math.floor(Math.random() * 5);
+
+  for (let i = 0; i < 5; i++) {
+    const x = sx + i;
+    const y = sy;
+
+    board[y][x] = word[i];
+    answerSet.add(`${x}-${y}`);
+  }
+
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 5; x++) {
+      if (!board[y][x]) board[y][x] = rand();
+    }
+  }
+
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 5; x++) {
+      const c = document.createElement("div");
+      c.className = "cell";
+      c.textContent = board[y][x];
+
+      c.dataset.x = x;
+      c.dataset.y = y;
+
+      c.onmousedown = () => {
+        isMouseDown = true;
+
+        dragSet.clear();
+        dragCount = 0;
+
+        select(c);
+      };
+
+      c.onmouseover = () => {
+        if (isMouseDown) select(c);
+      };
+
+      grid.appendChild(c);
+    }
+  }
+
+  document.onmouseup = () => {
+    isMouseDown = false;
+
+    check();
+
+    document.querySelectorAll(".cell")
+      .forEach(c => c.classList.remove("active"));
+  };
+}
+
+function select(c) {
+  const key = `${c.dataset.x}-${c.dataset.y}`;
+
+  if (dragSet.has(key)) return;
+  if (dragCount >= 5) return;
+
+  c.classList.add("active");
+
+  dragSet.add(key);
+  dragCount++;
+}
+
+function check() {
+  let success = true;
+
+  answerSet.forEach(pos => {
+    if (!dragSet.has(pos)) success = false;
+  });
+
+  if (success) {
+    score += 10;
+    updateUI();
+    nextRound();
+  }
+}
+
+function endGame() {
+  grid.innerHTML = "";
+  alert("게임 종료! 점수: " + score);
+}
+</script>
+
+</body>
+</html>
